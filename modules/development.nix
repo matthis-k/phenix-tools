@@ -4,6 +4,7 @@
     {
       config,
       pkgs,
+      system,
       ...
     }:
     let
@@ -269,18 +270,22 @@
       maintenancePackage = maintenanceLib.mkMaintenancePackage {
         inherit pkgs maintenance;
       };
+      maintenanceOutputs = maintenanceLib.mkMaintenanceOutputs {
+        inherit maintenance;
+        systems = [ system ];
+        pkgsFor = _: pkgs;
+        outputName = "phenix-maintenance";
+      };
     in
     {
-      packages = {
+      packages = maintenanceOutputs.packages.${system} // {
         phenix-dev = phenixDev;
-        phenix-maintenance = maintenancePackage.package;
       };
-      apps = {
+      apps = maintenanceOutputs.apps.${system} // {
         phenix-dev = {
           type = "app";
           program = "${phenixDev}/bin/phenix-dev";
         };
-        phenix-maintenance = maintenancePackage.app;
       };
 
       devShells.maintenance = pkgs.mkShell {
