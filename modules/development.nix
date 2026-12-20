@@ -197,7 +197,7 @@
             description = "Run functional tool integration tests";
             order = [ "phenix-dev" ];
             commands.phenix-dev = {
-              description = "Exercise workspace discovery and nix develop through phenix-dev";
+              description = "Test preview assembly, workspace discovery and nix develop";
               ci = productCi // {
                 stepName = "Phenix dev workspace flow";
               };
@@ -205,8 +205,11 @@
                 phenixDev
                 pkgs.git
                 pkgs.nix
+                pkgs.python3
               ];
               exec = ''
+                ${repositoryRoot}
+                python3 -B -m unittest discover -s tests -v
                 tmp="$(mktemp -d)"
                 trap 'rm -rf "$tmp"' EXIT
                 workspace_root="$tmp/workspace"

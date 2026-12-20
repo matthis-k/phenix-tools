@@ -28,8 +28,12 @@ def order_checks(items):
     graph = graphlib.TopologicalSorter()
     for number, item in items.items():
         sha(item["head"])
-        if not item["check"].strip():
+        if not item["check"].strip() or not item["check"].isprintable():
             raise ValueError(f"missing manual check for #{number}")
+        if item.get("state") == "confirmed":
+            sha(item["preview"])
+        elif item.get("state", "ready") != "ready":
+            raise ValueError(f"#{number} is not ready")
         if not isinstance(item["requires"], list):
             raise ValueError(f"expected a dependency list for #{number}")
         parents = []
@@ -120,7 +124,8 @@ def preview(plan, publish):
         git("push", f"--force-with-lease={ref}:", "origin", f"{tip}:{ref}")
         remote_refs({**pinned, ref: tip})
     print(f"\nenv PHENIX_DEV=0 nix run github:{repo}/{tip}#{app}\n")
-    for index, number in enumerate(order, 1):
+    checks = [n for n in order if items[n].get("state") != "confirmed"]
+    for index, number in enumerate(checks, 1):
         print(f"{index}. [ ] #{number} {items[number]['check']}")
     print("\nInputs")
     for number in order:

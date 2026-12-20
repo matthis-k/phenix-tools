@@ -18,6 +18,41 @@ The `nix` command changes to the workspace root and forwards the requested Nix s
 
 `dev` and `check` remain convenience aliases for `nix develop` and `nix flake check`.
 
+## Read the shared verification queue
+
+Agents add a single `phenix-check` block to each PR needing manual checks.
+The [shared guide](https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#shared-verification-queue)
+defines states, evidence and ownership. Each agent updates the PR description
+when its head or verification status changes. GitHub tracks CI independently.
+
+Run the read-only scanner with Python 3.9+ and an authenticated GitHub CLI.
+For example, from a phenix-de checkout, review the queue and prepare the
+Shell batch in a private temporary directory.
+
+```sh
+tools="$HOME/phenix/repos/phenix-tools/scripts"
+python3 -B "$tools/verification.py" matthis-k/phenix-de matthis-k/phenix-canvas
+batch="$(mktemp -d)"
+python3 -B "$tools/verification.py" --plan matthis-k/phenix-de#phenix-shell > "$batch/plan.json" &&
+  python3 -B "$tools/preview.py" "$batch/plan.json"
+```
+
+The scanner groups open dev PRs by repository and app. Diagnostics go to
+stderr. Only ready checks and their ready or confirmed prerequisites enter
+the plan. An invalid stack is held separately. The preview helper checks
+landed SHAs against dev, tests for conflicts and prints only outstanding
+checks. If composition fails, isolate the stack and prepare independent
+checks separately. Review the selected changes, device requirements,
+confirmation evidence and provider pins before sharing. Refresh the queue
+before publication. The helpers never edit PR descriptions or authorize a
+merge.
+
+Without GitHub CLI credentials use `--snapshot PATH` instead of repository
+arguments. Supply a JSON array from a fresh read of open dev PRs. Each
+object contains `repo` and `source` (base and head owner/name), `number`,
+`head` (full SHA), `draft` (boolean) and `body` (PR description). A snapshot
+is local input. Recheck live PR state before handoff.
+
 ## Prepare a manual preview
 
 The coordinating agent runs [preview.py](scripts/preview.py) inside the
