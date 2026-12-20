@@ -17,3 +17,64 @@ The wrapper clones missing repositories into the root-owned workspace, fast-forw
 The `nix` command changes to the workspace root and forwards the requested Nix subcommand with `git+file:` overrides for every local Phenix flake. Dirty tracked changes are evaluated immediately without changing the production lock file. Newly created source files must be added to Git's index, but do not need to be committed.
 
 `dev` and `check` remain convenience aliases for `nix develop` and `nix flake check`.
+
+## Prepare a manual preview
+
+The coordinating agent runs [preview.py](scripts/preview.py) inside the
+product checkout with Python 3.9+, Git 2.38+ and a Git identity. The tester
+gets a pinned Nix command and a checklist. No checkout or Git commands are
+needed on the test device.
+
+Review the selected PRs and their runtime dependencies. Save a local plan
+outside the checkout. This illustrative plan uses the historical tray
+example. Replace the numbers and placeholders with open PRs and reviewed
+40-character head SHAs.
+
+```json
+{
+  "repo": "matthis-k/phenix-de",
+  "app": "phenix-shell",
+  "prs": [
+    {"pr": 163, "head": "<height SHA>", "requires": [161],
+     "check": "Open a tall submenu. It should use the screen before scrolling."},
+    {"pr": 161, "head": "<popup SHA>", "requires": [],
+     "check": "Open and close the tray menu three times. The shell should stay up."}
+  ]
+}
+```
+
+Each `requires` entry is a PR number in this batch or a full commit SHA
+that must already be on dev. When a prerequisite lands, remove its PR and
+use its squash SHA. The agent checks PR status and actual behavior. Git
+ancestry alone cannot detect reverts, squash equivalence or implicit
+dependencies.
+
+```sh
+tool="$HOME/phenix/repos/phenix-tools/scripts/preview.py"
+python3 "$tool" /tmp/plan.json
+```
+
+The helper reads current dev and PR heads from origin, combines them using
+Git objects without checking anything out and checks the diff. It stops on
+missing dependencies, changed heads or conflicts. If the result already
+exists at a remote tip, it prints the handoff immediately. Otherwise inspect
+the printed revisions with `git diff DEV_SHA PREVIEW_SHA` and run affected
+checks in a separate worktree. When authorized, rerun with the printed
+`--publish TREE` argument. Only the reviewed tree can be published, under a
+new `preview/<commit>` branch. The final command pins the published commit.
+If refs move during publication, refresh the plan before sharing anything.
+
+If only a GitHub integration can write, use its Git data API to create the
+same tree from the base and the reviewed diff, preserving deletions, binary
+blobs and file modes. Compare the returned tree SHA to the local one before
+creating a preview commit with dev and the selected heads as parents. Create
+a fresh preview ref, verify the published commit and recheck all remote tips.
+Give the tester the **published** SHA, which can differ from the local one.
+
+Use one plan per repository. The helper does not infer dependencies, run
+Nix, monitor PRs, refresh topic branches or merge into dev. The coordinator
+checks effective provider pins and adds any cross-repository overrides and
+service restart instructions before handoff. Keep the printed input SHAs
+with the results. Follow the [shared workflow](https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#work-in-parallel).
+
+Run the offline Git tests with `python3 -B -m unittest discover -s tests -v`.
